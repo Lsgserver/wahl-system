@@ -20,6 +20,14 @@ Eine Website zum Durchführen von Wahlen (z. B. Schülervorsitz), geschrieben in
 ## Lokale Entwicklung
 
 ```bash
+./run-local.sh      # installiert, baut und startet auf http://localhost:3000
+# oder mit anderem Port:
+PORT=8080 ./run-local.sh
+```
+
+Alternativ manuell:
+
+```bash
 npm install
 npm run dev        # baut und startet auf http://localhost:3000
 ```
