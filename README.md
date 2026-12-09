@@ -5,7 +5,7 @@ Eine Website zum Durchführen von Wahlen (z. B. Schülervorsitz), geschrieben in
 ## Rollen
 
 - **Admin** – erstellt und schließt Wahlen (Titel, Beschreibung, Optionen), sieht die Ergebnisse und kann neue Accounts anlegen.
-- **Lehrer** – erstellt Wahl-Codes für offene Wahlen und verteilt sie an Schüler.
+- **Lehrer** – erstellt Wahl-Codes für offene Wahlen und lädt sie als PDF herunter.
 - **Schüler** – melden sich mit dem Wahl-Code an und stimmen genau einmal ab (der Code wird entwertet).
 
 ## Tech Stack
@@ -55,6 +55,7 @@ Neue Accounts (Lehrer/Admin) legt danach der Admin über die Website im Bereich 
 | GET | `/api/elections` | user | Wahlen auflisten |
 | POST | `/api/elections` | admin | Wahl erstellen |
 | POST | `/api/elections/:id/close` | admin | Wahl schließen |
+| DELETE | `/api/elections/:id` | admin | Wahl löschen (inkl. Codes und Stimmen) |
 | GET | `/api/elections/:id/results` | user | Ergebnisse abrufen |
 | POST | `/api/codes` | teacher | Codes für eine Wahl generieren |
 | GET | `/api/codes` | user | Codes auflisten |

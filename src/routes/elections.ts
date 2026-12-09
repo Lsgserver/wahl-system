@@ -63,6 +63,25 @@ router.get("/:id/results", (req: Request, res: Response) => {
   res.json({ election, totalVotes: votes.length, results });
 });
 
+router.delete("/:id", (req: Request, res: Response) => {
+  const sreq = req as SessionRequest;
+  if (!requireRole(sreq, "admin")) {
+    res.status(403).json({ error: "Nur Admins dürfen Wahlen löschen" });
+    return;
+  }
+  const db = getDb();
+  const idx = db.elections.findIndex((e) => e.id === req.params.id);
+  if (idx === -1) {
+    res.status(404).json({ error: "Wahl nicht gefunden" });
+    return;
+  }
+  db.elections.splice(idx, 1);
+  db.codes = db.codes.filter((c) => c.electionId !== req.params.id);
+  db.votes = db.votes.filter((v) => v.electionId !== req.params.id);
+  persist();
+  res.json({ ok: true });
+});
+
 router.post("/:id/close", (req: Request, res: Response) => {
   const sreq = req as SessionRequest;
   if (!requireRole(sreq, "admin")) {

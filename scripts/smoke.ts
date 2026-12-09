@@ -100,6 +100,21 @@ assert(deleteTeacher.status === 200, "Admin löscht Lehrer-Account");
 const deletedLogin = await call("/api/auth/login", "POST", { username: teacher.data.username, password: "neu12345" });
 assert(deletedLogin.status === 401, "Login des gelöschten Accounts abgelehnt");
 
+const teacherDel = await call(`/api/elections/${election.data.id}`, "DELETE", undefined, "teacher");
+assert(teacherDel.status === 403, "Lehrer darf keine Wahl löschen (403)");
+
+const delElection = await call(`/api/elections/${election.data.id}`, "DELETE", undefined, "admin");
+assert(delElection.status === 200, "Admin löscht Wahl");
+
+const electionList = await call("/api/elections", "GET", undefined, "admin");
+assert(!electionList.data.some((e: any) => e.id === election.data.id), "Gelöschte Wahl nicht mehr in der Liste");
+
+const codeList = await call("/api/codes", "GET", undefined, "teacher");
+assert(!codeList.data.some((c: any) => c.electionId === election.data.id), "Codes der gelöschten Wahl mitgelöscht");
+
+const delMissing = await call("/api/elections/nicht-vorhanden", "DELETE", undefined, "admin");
+assert(delMissing.status === 404, "Löschen unbekannter Wahl → 404");
+
 const logout = await call("/api/auth/logout", "POST", undefined, "admin");
 assert(logout.status === 200, "Logout");
 console.log("SMOKE TEST BESTANDEN");

@@ -1,3 +1,5 @@
+import { downloadPdf } from "./pdf";
+
 type Me = { type: "user"; role: "admin" | "teacher" } | { type: "code" } | null;
 
 interface Election {
@@ -154,6 +156,7 @@ async function renderBallot(): Promise<void> {
 async function renderDashboard(role: "admin" | "teacher"): Promise<void> {
   const elections = await api<Election[]>("/elections", "GET");
   app.innerHTML = "";
+  renderElectionList(app, elections, role);
   if (role === "admin") {
     renderCreateAccount(app);
     renderAdmin(app, elections);
@@ -162,6 +165,68 @@ async function renderDashboard(role: "admin" | "teacher"): Promise<void> {
   }
   renderPasswordChange(app);
   renderResults(app, elections);
+}
+
+function renderElectionList(root: HTMLElement, elections: Election[], role: "admin" | "teacher"): void {
+  const sec = document.createElement("section");
+  sec.innerHTML = `
+    <h2>Wahlen</h2>
+    ${elections.length === 0 ? "<p>Noch keine Wahlen vorhanden.</p>" : `
+    <table>
+      <tr><th>Titel</th><th>Status</th><th>Aktionen</th></tr>
+      ${elections
+        .map(
+          (e) => `<tr data-id="${e.id}" data-title="${esc(e.title)}">
+            <td>${esc(e.title)}</td>
+            <td>${e.open ? "Offen" : "Geschlossen"}</td>
+            <td class="actions">
+              ${role === "admin" ? `<button class="secondary el-close" ${e.open ? "" : "style=\"display:none\""}>Schließen</button>` : ""}
+              ${role === "admin" ? `<button class="secondary el-del">Löschen</button>` : ""}
+              ${role === "teacher" ? `<button class="secondary el-pdf">Codes als PDF</button>` : ""}
+            </td></tr>`
+        )
+        .join("")}
+    </table>`}
+  `;
+  root.appendChild(sec);
+
+  sec.querySelectorAll<HTMLTableRowElement>("tr[data-id]").forEach((row) => {
+    const id = row.dataset.id!;
+    const title = row.dataset.title!;
+    row.querySelector(".el-close")?.addEventListener("click", async () => {
+      try {
+        await api(`/elections/${id}/close`, "POST");
+        render();
+      } catch (e) {
+        show(sec, (e as Error).message, "error");
+      }
+    });
+    row.querySelector(".el-del")?.addEventListener("click", async () => {
+      if (!confirm(`Wahl "${title}" wirklich löschen? Alle zugehörigen Codes und Stimmen werden mitgelöscht.`)) return;
+      try {
+        await api(`/elections/${id}`, "DELETE");
+        render();
+      } catch (e) {
+        show(sec, (e as Error).message, "error");
+      }
+    });
+    row.querySelector(".el-pdf")?.addEventListener("click", async () => {
+      try {
+        const all = await api<VoteCode[]>("/codes", "GET");
+        const codes = all.filter((c) => c.electionId === id).map((c) => c.code);
+        if (codes.length === 0) {
+          show(sec, "Für diese Wahl existieren keine Codes", "error");
+          return;
+        }
+        downloadPdf(`wahl-codes-${title.replace(/[^a-zA-Z0-9-]/g, "-")}`, `Wahl-Codes: ${title}`, [
+          "Jeder Code gilt für genau eine Stimme.",
+          ...codes.map((c, i) => `${i + 1}. ${c}`),
+        ]);
+      } catch (e) {
+        show(sec, (e as Error).message, "error");
+      }
+    });
+  });
 }
 
 function renderCreateAccount(root: HTMLElement): void {
@@ -320,8 +385,16 @@ function renderTeacher(root: HTMLElement, elections: Election[]): void {
         count: Number((sec.querySelector("#code-count") as HTMLInputElement).value),
       });
       const list = sec.querySelector("#code-list")!;
+      const elTitle = (sec.querySelector("#code-el") as HTMLSelectElement).selectedOptions[0]?.textContent || "Wahl";
       list.innerHTML = `<p class="ok">${codes.length} Codes erstellt. Bitte an die Schüler verteilen:</p>` +
-        codes.map((c) => `<code>${esc(c.code)}</code>`).join(" ");
+        codes.map((c) => `<code>${esc(c.code)}</code>`).join(" ") +
+        `<br><button id="pdf-btn">Codes als PDF herunterladen</button>`;
+      list.querySelector("#pdf-btn")!.addEventListener("click", () => {
+        downloadPdf(`wahl-codes-${elTitle.replace(/[^a-zA-Z0-9-]/g, "-")}`, `Wahl-Codes: ${elTitle}`, [
+          "Jeder Code gilt für genau eine Stimme.",
+          ...codes.map((c, i) => `${i + 1}. ${c.code}`),
+        ]);
+      });
     } catch (e) {
       show(sec, (e as Error).message, "error");
     }
