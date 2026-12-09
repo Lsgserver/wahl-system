@@ -1,0 +1,57 @@
+import { Router, Request, Response } from "express";
+import { findUserByUsername, verifyPassword, createUser } from "../store";
+import { SessionRequest } from "../session";
+
+const router = Router();
+
+router.post("/register", (req: Request, res: Response) => {
+  const { username, password, role } = req.body || {};
+  if (!username || !password || !role) {
+    res.status(400).json({ error: "username, password und role sind erforderlich" });
+    return;
+  }
+  if (role !== "admin" && role !== "teacher") {
+    res.status(400).json({ error: "role muss 'admin' oder 'teacher' sein" });
+    return;
+  }
+  if (findUserByUsername(username)) {
+    res.status(409).json({ error: "Benutzername existiert bereits" });
+    return;
+  }
+  const user = createUser(username, password, role);
+  (req as SessionRequest).session.userId = user.id;
+  (req as SessionRequest).session.role = user.role;
+  res.status(201).json({ username: user.username, role: user.role });
+});
+
+router.post("/login", (req: Request, res: Response) => {
+  const { username, password } = req.body || {};
+  const user = username ? findUserByUsername(username) : undefined;
+  if (!user || !verifyPassword(user, password || "")) {
+    res.status(401).json({ error: "Ungültige Anmeldedaten" });
+    return;
+  }
+  (req as SessionRequest).session.userId = user.id;
+  (req as SessionRequest).session.role = user.role;
+  (req as SessionRequest).session.codeId = undefined;
+  res.json({ username: user.username, role: user.role });
+});
+
+router.post("/logout", (req: Request, res: Response) => {
+  (req as SessionRequest).session.destroy(() => {
+    res.json({ ok: true });
+  });
+});
+
+router.get("/me", (req: Request, res: Response) => {
+  const sreq = req as SessionRequest;
+  if (sreq.session.userId) {
+    res.json({ type: "user", role: sreq.session.role });
+  } else if (sreq.session.codeId) {
+    res.json({ type: "code" });
+  } else {
+    res.status(401).json({ error: "Nicht angemeldet" });
+  }
+});
+
+export default router;

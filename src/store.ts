@@ -1,0 +1,74 @@
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
+import { Database, User, Role } from "./types";
+
+const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "data");
+const DATA_FILE = path.join(DATA_DIR, "wahl-data.json");
+
+let db: Database;
+
+function ensureSeed(db: Database): Database {
+  if (!Array.isArray(db.users)) db.users = [];
+  if (!Array.isArray(db.elections)) db.elections = [];
+  if (!Array.isArray(db.codes)) db.codes = [];
+  if (!Array.isArray(db.votes)) db.votes = [];
+  return db;
+}
+
+function hashPassword(password: string, salt: string): string {
+  return crypto.scryptSync(password, salt, 64).toString("hex");
+}
+
+export function createUser(username: string, password: string, role: Role): User {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const user: User = {
+    id: crypto.randomUUID(),
+    username,
+    passwordHash: hashPassword(password, salt),
+    salt,
+    role,
+    createdAt: new Date().toISOString(),
+  };
+  db.users.push(user);
+  persist();
+  return user;
+}
+
+export function verifyPassword(user: User, password: string): boolean {
+  const hash = hashPassword(password, user.salt);
+  const a = Buffer.from(hash, "hex");
+  const b = Buffer.from(user.passwordHash, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export function load(): void {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (fs.existsSync(DATA_FILE)) {
+    db = ensureSeed(JSON.parse(fs.readFileSync(DATA_FILE, "utf-8")));
+  } else {
+    db = ensureSeed({ users: [], elections: [], codes: [], votes: [] });
+    persist();
+  }
+}
+
+export function persist(): void {
+  fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2));
+}
+
+export function getDb(): Database {
+  return db;
+}
+
+export function findUserByUsername(username: string): User | undefined {
+  return db.users.find((u) => u.username === username);
+}
+
+export function generateCode(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 8; i++) {
+    code += alphabet[crypto.randomInt(alphabet.length)];
+  }
+  return code;
+}

@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wahl-website
+  namespace: wahl
+  labels:
+    app: wahl-website
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: wahl-website
+  template:
+    metadata:
+      labels:
+        app: wahl-website
+    spec:
+      containers:
+        - name: wahl-website
+          image: REGISTRY/wahl-website:BUILD_NUMBER   # wird von Jenkins ersetzt
+          ports:
+            - containerPort: 3000
+          env:
+            - name: PORT
+              value: "3000"
+            - name: DATA_DIR
+              value: /app/data
+            - name: SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: wahl-session-secret
+                  key: secret
+          volumeMounts:
+            - name: wahl-data
+              mountPath: /app/data
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: wahl-data
+          persistentVolumeClaim:
+            claimName: wahl-data

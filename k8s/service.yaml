@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: wahl-website
+  namespace: wahl
+spec:
+  selector:
+    app: wahl-website
+  ports:
+    - port: 80
+      targetPort: 3000
+  type: ClusterIP
