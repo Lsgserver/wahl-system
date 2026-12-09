@@ -46,6 +46,21 @@ export function verifyPassword(user: User, password: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+export function changePassword(user: User, newPassword: string): void {
+  const salt = crypto.randomBytes(16).toString("hex");
+  user.salt = salt;
+  user.passwordHash = hashPassword(newPassword, salt);
+  persist();
+}
+
+export function deleteUser(id: string): boolean {
+  const idx = db.users.findIndex((u) => u.id === id);
+  if (idx === -1) return false;
+  db.users.splice(idx, 1);
+  persist();
+  return true;
+}
+
 export function load(): void {
   fs.mkdirSync(dataDir(), { recursive: true });
   if (fs.existsSync(dataFile())) {

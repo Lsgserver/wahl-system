@@ -160,14 +160,15 @@ async function renderDashboard(role: "admin" | "teacher"): Promise<void> {
   } else {
     renderTeacher(app, elections);
   }
+  renderPasswordChange(app);
   renderResults(app, elections);
 }
 
 function renderCreateAccount(root: HTMLElement): void {
   const sec = document.createElement("section");
   sec.innerHTML = `
-    <h2>Neuen Account erstellen</h2>
-    <p>Nur Admins können neue Accounts anlegen.</p>
+    <h2>Account-Verwaltung</h2>
+    <p>Nur Admins können neue Accounts anlegen oder löschen.</p>
     <label>Benutzername</label><input id="ac-user" />
     <label>Passwort</label><input id="ac-pass" type="password" />
     <label>Rolle</label>
@@ -176,6 +177,8 @@ function renderCreateAccount(root: HTMLElement): void {
       <option value="admin">Admin (erstellt Wahlen)</option>
     </select>
     <button id="ac-btn">Account erstellen</button>
+    <h3>Bestehende Accounts</h3>
+    <table id="ac-list"></table>
   `;
   root.appendChild(sec);
   sec.querySelector("#ac-btn")!.addEventListener("click", async () => {
@@ -188,6 +191,69 @@ function renderCreateAccount(root: HTMLElement): void {
       show(sec, "Account erstellt", "ok");
       (sec.querySelector("#ac-user") as HTMLInputElement).value = "";
       (sec.querySelector("#ac-pass") as HTMLInputElement).value = "";
+      renderUserList(sec);
+    } catch (e) {
+      show(sec, (e as Error).message, "error");
+    }
+  });
+  renderUserList(sec);
+}
+
+async function renderUserList(sec: HTMLElement): Promise<void> {
+  const table = sec.querySelector<HTMLTableElement>("#ac-list")!;
+  try {
+    const users = await api<{ id: string; username: string; role: string }[]>("/auth/users", "GET");
+    table.innerHTML = `
+      <tr><th>Benutzername</th><th>Rolle</th><th></th></tr>
+      ${users
+        .map(
+          (u) =>
+            `<tr><td>${esc(u.username)}</td><td>${u.role === "admin" ? "Admin" : "Lehrer"}</td>` +
+            `<td><button class="secondary ac-del" data-id="${u.id}" data-name="${esc(u.username)}">Löschen</button></td></tr>`
+        )
+        .join("")}`;
+    table.querySelectorAll<HTMLButtonElement>(".ac-del").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        if (!confirm(`Account "${btn.dataset.name}" wirklich löschen?`)) return;
+        try {
+          await api(`/auth/users/${btn.dataset.id}`, "DELETE");
+          renderUserList(sec);
+        } catch (e) {
+          show(sec, (e as Error).message, "error");
+        }
+      })
+    );
+  } catch (e) {
+    table.innerHTML = `<tr><td class="error">${esc((e as Error).message)}</td></tr>`;
+  }
+}
+
+function renderPasswordChange(root: HTMLElement): void {
+  const sec = document.createElement("section");
+  sec.innerHTML = `
+    <h2>Passwort ändern</h2>
+    <label>Aktuelles Passwort</label><input id="pw-old" type="password" />
+    <label>Neues Passwort (mindestens 6 Zeichen)</label><input id="pw-new" type="password" />
+    <label>Neues Passwort wiederholen</label><input id="pw-new2" type="password" />
+    <button id="pw-btn">Passwort ändern</button>
+  `;
+  root.appendChild(sec);
+  sec.querySelector("#pw-btn")!.addEventListener("click", async () => {
+    const newPw = (sec.querySelector("#pw-new") as HTMLInputElement).value;
+    const newPw2 = (sec.querySelector("#pw-new2") as HTMLInputElement).value;
+    if (newPw !== newPw2) {
+      show(sec, "Die neuen Passwörter stimmen nicht überein", "error");
+      return;
+    }
+    try {
+      await api("/auth/password", "POST", {
+        oldPassword: (sec.querySelector("#pw-old") as HTMLInputElement).value,
+        newPassword: newPw,
+      });
+      show(sec, "Passwort geändert", "ok");
+      (sec.querySelector("#pw-old") as HTMLInputElement).value = "";
+      (sec.querySelector("#pw-new") as HTMLInputElement).value = "";
+      (sec.querySelector("#pw-new2") as HTMLInputElement).value = "";
     } catch (e) {
       show(sec, (e as Error).message, "error");
     }

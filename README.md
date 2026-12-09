@@ -46,6 +46,9 @@ Neue Accounts (Lehrer/Admin) legt danach der Admin über die Website im Bereich 
 | Methode | Pfad | Rolle | Beschreibung |
 |---|---|---|---|
 | POST | `/api/auth/register` | admin | Account anlegen (`role`: admin/teacher) |
+| GET | `/api/auth/users` | admin | Accountliste abrufen |
+| DELETE | `/api/auth/users/:id` | admin | Account löschen (nicht den eigenen) |
+| POST | `/api/auth/password` | user | Eigenes Passwort ändern (`oldPassword`, `newPassword`) |
 | POST | `/api/auth/login` | – | Anmelden |
 | POST | `/api/auth/logout` | – | Abmelden |
 | GET | `/api/auth/me` | – | Session-Status |

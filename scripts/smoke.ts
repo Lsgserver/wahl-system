@@ -70,6 +70,36 @@ assert(closed.status === 200 && closed.data.open === false, "Admin schließt Wah
 const codesAfterClose = await call("/api/codes", "POST", { electionId: election.data.id, count: 1 }, "teacher");
 assert(codesAfterClose.status === 404, "Keine Codes für geschlossene Wahl");
 
-const logout = await call("/api/auth/logout", "POST", undefined, "teacher");
+const users = await call("/api/auth/users", "GET", undefined, "teacher");
+assert(users.status === 403, "Lehrer darf keine Accountliste sehen (403)");
+
+const userList = await call("/api/auth/users", "GET", undefined, "admin");
+assert(userList.status === 200 && userList.data.length === 2, "Admin sieht Accountliste");
+
+const selfDelete = await call(`/api/auth/users/${userList.data.find((u: any) => u.username === "admin").id}`, "DELETE", undefined, "admin");
+assert(selfDelete.status === 400, "Admin kann sich nicht selbst löschen");
+
+const changeWrongOld = await call("/api/auth/password", "POST", { oldPassword: "falsch", newPassword: "neu12345" }, "teacher");
+assert(changeWrongOld.status === 401, "Passwortänderung mit falschem alten Passwort abgelehnt");
+
+const changeShort = await call("/api/auth/password", "POST", { oldPassword: "pw", newPassword: "123" }, "teacher");
+assert(changeShort.status === 400, "Zu kurzes neues Passwort abgelehnt");
+
+const changeOk = await call("/api/auth/password", "POST", { oldPassword: "pw", newPassword: "neu12345" }, "teacher");
+assert(changeOk.status === 200, "Lehrer ändert sein Passwort");
+
+const reloginOld = await call("/api/auth/login", "POST", { username: teacher.data.username, password: "pw" }, "teacher2");
+assert(reloginOld.status === 401, "Login mit altem Passwort abgelehnt");
+
+const reloginNew = await call("/api/auth/login", "POST", { username: teacher.data.username, password: "neu12345" }, "teacher3");
+assert(reloginNew.status === 200, "Login mit neuem Passwort erfolgreich");
+
+const deleteTeacher = await call(`/api/auth/users/${teacher.data.id || userList.data.find((u: any) => u.username === teacher.data.username).id}`, "DELETE", undefined, "admin");
+assert(deleteTeacher.status === 200, "Admin löscht Lehrer-Account");
+
+const deletedLogin = await call("/api/auth/login", "POST", { username: teacher.data.username, password: "neu12345" });
+assert(deletedLogin.status === 401, "Login des gelöschten Accounts abgelehnt");
+
+const logout = await call("/api/auth/logout", "POST", undefined, "admin");
 assert(logout.status === 200, "Logout");
 console.log("SMOKE TEST BESTANDEN");
