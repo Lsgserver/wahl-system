@@ -4,7 +4,7 @@ Eine Website zum Durchführen von Wahlen (z. B. Schülervorsitz), geschrieben in
 
 ## Rollen
 
-- **Admin** – erstellt und schließt Wahlen (Titel, Beschreibung, Optionen) und sieht die Ergebnisse.
+- **Admin** – erstellt und schließt Wahlen (Titel, Beschreibung, Optionen), sieht die Ergebnisse und kann neue Accounts anlegen.
 - **Lehrer** – erstellt Wahl-Codes für offene Wahlen und verteilt sie an Schüler.
 - **Schüler** – melden sich mit dem Wahl-Code an und stimmen genau einmal ab (der Code wird entwertet).
 
@@ -32,13 +32,20 @@ npm install
 npm run dev        # baut und startet auf http://localhost:3000
 ```
 
-Erster Schritt: Account registrieren (Rolle `teacher` oder `admin`).
+Erster Start: Es wird automatisch ein Standard-Admin angelegt (Standard: `admin` / `wahl-admin`).
+Konfigurierbar über die Umgebungsvariablen `ADMIN_USERNAME` und `ADMIN_PASSWORD`, z. B.:
+
+```bash
+ADMIN_USERNAME=admin ADMIN_PASSWORD=starkes-passwort ./run-local.sh
+```
+
+Neue Accounts (Lehrer/Admin) legt danach der Admin über die Website im Bereich „Neuen Account erstellen" an – eine öffentliche Registrierung gibt es nicht.
 
 ## API-Überblick
 
 | Methode | Pfad | Rolle | Beschreibung |
 |---|---|---|---|
-| POST | `/api/auth/register` | – | Account anlegen (`role`: admin/teacher) |
+| POST | `/api/auth/register` | admin | Account anlegen (`role`: admin/teacher) |
 | POST | `/api/auth/login` | – | Anmelden |
 | POST | `/api/auth/logout` | – | Abmelden |
 | GET | `/api/auth/me` | – | Session-Status |

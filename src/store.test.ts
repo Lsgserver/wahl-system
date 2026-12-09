@@ -23,7 +23,20 @@ test("wahl-codes sind 8 Zeichen und einzigartig", () => {
   }
 });
 
-test("datenbank hat leere collections nach load", () => {
+test("beim ersten Start wird ein Standard-Admin angelegt", () => {
+  process.env.ADMIN_USERNAME = "startadmin";
+  process.env.ADMIN_PASSWORD = "startpass";
+  process.env.DATA_DIR = "/tmp/wahl-seed-test-" + Date.now();
+  load();
+  const admin = findUserByUsername("startadmin");
+  assert.ok(admin, "Standard-Admin existiert");
+  assert.equal(admin!.role, "admin");
+  assert.ok(verifyPassword(admin!, "startpass"), "Standard-Passwort funktioniert");
+  load();
+  assert.equal(getDb().users.length, 1, "kein doppelter Admin bei erneuten Starts");
+});
+
+test("datenbank hat validierte collections nach load", () => {
   load();
   const db = getDb();
   assert.ok(Array.isArray(db.users));

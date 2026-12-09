@@ -18,11 +18,23 @@ function assert(cond: unknown, msg: string): void {
   console.log("OK: " + msg);
 }
 
-const admin = await call("/api/auth/register", "POST", { username: "adm" + Date.now(), password: "pw", role: "admin" }, "admin");
-assert(admin.status === 201, "Admin registriert");
+const anonRegister = await call("/api/auth/register", "POST", { username: "hacker", password: "pw", role: "admin" });
+assert(anonRegister.status === 403, "Öffentliche Registrierung abgelehnt (403)");
 
-const teacher = await call("/api/auth/register", "POST", { username: "t" + Date.now(), password: "pw", role: "teacher" }, "teacher");
-assert(teacher.status === 201, "Lehrer registriert");
+const badLogin = await call("/api/auth/login", "POST", { username: "admin", password: "falsch" });
+assert(badLogin.status === 401, "Falsches Passwort abgelehnt");
+
+const login = await call("/api/auth/login", "POST", { username: "admin", password: "wahl-admin" }, "admin");
+assert(login.status === 200 && login.data.role === "admin", "Standard-Admin-Login funktioniert");
+
+const teacher = await call("/api/auth/register", "POST", { username: "t" + Date.now(), password: "pw", role: "teacher" }, "admin");
+assert(teacher.status === 201, "Admin erstellt Lehrer-Account");
+
+const teacherLogin = await call("/api/auth/login", "POST", { username: teacher.data.username, password: "pw" }, "teacher");
+assert(teacherLogin.status === 200 && teacherLogin.data.role === "teacher", "Lehrer-Login funktioniert");
+
+const teacherCreate = await call("/api/auth/register", "POST", { username: "x" + Date.now(), password: "pw", role: "teacher" }, "teacher");
+assert(teacherCreate.status === 403, "Lehrer darf keine Accounts erstellen (403)");
 
 const forbidden = await call("/api/elections", "POST", { title: "T", options: ["a", "b"] }, "teacher");
 assert(forbidden.status === 403, "Lehrer darf keine Wahl erstellen (403)");

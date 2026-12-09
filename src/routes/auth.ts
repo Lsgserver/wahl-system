@@ -1,10 +1,16 @@
 import { Router, Request, Response } from "express";
 import { findUserByUsername, verifyPassword, createUser } from "../store";
-import { SessionRequest } from "../session";
+import { SessionRequest } from "../session-types";
 
 const router = Router();
 
+// Neue Accounts kann nur ein angemeldeter Admin anlegen.
 router.post("/register", (req: Request, res: Response) => {
+  const sreq = req as SessionRequest;
+  if (!sreq.session.userId || sreq.session.role !== "admin") {
+    res.status(403).json({ error: "Nur angemeldete Admins dürfen Accounts erstellen" });
+    return;
+  }
   const { username, password, role } = req.body || {};
   if (!username || !password || !role) {
     res.status(400).json({ error: "username, password und role sind erforderlich" });
@@ -19,8 +25,6 @@ router.post("/register", (req: Request, res: Response) => {
     return;
   }
   const user = createUser(username, password, role);
-  (req as SessionRequest).session.userId = user.id;
-  (req as SessionRequest).session.role = user.role;
   res.status(201).json({ username: user.username, role: user.role });
 });
 

@@ -25,6 +25,16 @@ spec:
               value: "3000"
             - name: DATA_DIR
               value: /app/data
+            - name: ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: wahl-admin-credentials
+                  key: username
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wahl-admin-credentials
+                  key: password
             - name: SESSION_SECRET
               valueFrom:
                 secretKeyRef:

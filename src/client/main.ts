@@ -81,25 +81,11 @@ async function render(): Promise<void> {
 function renderPublicChoice(): void {
   app.innerHTML = `
     <section id="login-section">
-      <h2>Anmelden oder registrieren</h2>
-      <div class="tabs">
-        <button id="tab-login" class="active">Anmelden</button>
-        <button id="tab-register">Registrieren</button>
-      </div>
+      <h2>Anmelden</h2>
       <div id="login-form">
         <label>Benutzername</label><input id="li-user" />
         <label>Passwort</label><input id="li-pass" type="password" />
         <button id="li-btn">Anmelden</button>
-      </div>
-      <div id="register-form" style="display:none">
-        <label>Benutzername</label><input id="re-user" />
-        <label>Passwort</label><input id="re-pass" type="password" />
-        <label>Rolle</label>
-        <select id="re-role">
-          <option value="teacher">Lehrer (erstellt Wahl-Codes)</option>
-          <option value="admin">Admin (erstellt Wahlen)</option>
-        </select>
-        <button id="re-btn">Registrieren</button>
       </div>
     </section>
     <section>
@@ -109,36 +95,12 @@ function renderPublicChoice(): void {
       <button id="code-btn">Zur Wahl</button>
     </section>
   `;
-  document.getElementById("tab-login")!.onclick = () => {
-    document.getElementById("tab-login")!.classList.add("active");
-    document.getElementById("tab-register")!.classList.remove("active");
-    document.getElementById("login-form")!.style.display = "";
-    document.getElementById("register-form")!.style.display = "none";
-  };
-  document.getElementById("tab-register")!.onclick = () => {
-    document.getElementById("tab-register")!.classList.add("active");
-    document.getElementById("tab-login")!.classList.remove("active");
-    document.getElementById("login-form")!.style.display = "none";
-    document.getElementById("register-form")!.style.display = "";
-  };
   const s = document.getElementById("login-section")!;
   document.getElementById("li-btn")!.onclick = async () => {
     try {
       await api("/auth/login", "POST", {
         username: (document.getElementById("li-user") as HTMLInputElement).value,
         password: (document.getElementById("li-pass") as HTMLInputElement).value,
-      });
-      render();
-    } catch (e) {
-      show(s, (e as Error).message, "error");
-    }
-  };
-  document.getElementById("re-btn")!.onclick = async () => {
-    try {
-      await api("/auth/register", "POST", {
-        username: (document.getElementById("re-user") as HTMLInputElement).value,
-        password: (document.getElementById("re-pass") as HTMLInputElement).value,
-        role: (document.getElementById("re-role") as HTMLSelectElement).value,
       });
       render();
     } catch (e) {
@@ -193,11 +155,43 @@ async function renderDashboard(role: "admin" | "teacher"): Promise<void> {
   const elections = await api<Election[]>("/elections", "GET");
   app.innerHTML = "";
   if (role === "admin") {
+    renderCreateAccount(app);
     renderAdmin(app, elections);
   } else {
     renderTeacher(app, elections);
   }
   renderResults(app, elections);
+}
+
+function renderCreateAccount(root: HTMLElement): void {
+  const sec = document.createElement("section");
+  sec.innerHTML = `
+    <h2>Neuen Account erstellen</h2>
+    <p>Nur Admins können neue Accounts anlegen.</p>
+    <label>Benutzername</label><input id="ac-user" />
+    <label>Passwort</label><input id="ac-pass" type="password" />
+    <label>Rolle</label>
+    <select id="ac-role">
+      <option value="teacher">Lehrer (erstellt Wahl-Codes)</option>
+      <option value="admin">Admin (erstellt Wahlen)</option>
+    </select>
+    <button id="ac-btn">Account erstellen</button>
+  `;
+  root.appendChild(sec);
+  sec.querySelector("#ac-btn")!.addEventListener("click", async () => {
+    try {
+      await api("/auth/register", "POST", {
+        username: (sec.querySelector("#ac-user") as HTMLInputElement).value,
+        password: (sec.querySelector("#ac-pass") as HTMLInputElement).value,
+        role: (sec.querySelector("#ac-role") as HTMLSelectElement).value,
+      });
+      show(sec, "Account erstellt", "ok");
+      (sec.querySelector("#ac-user") as HTMLInputElement).value = "";
+      (sec.querySelector("#ac-pass") as HTMLInputElement).value = "";
+    } catch (e) {
+      show(sec, (e as Error).message, "error");
+    }
+  });
 }
 
 function renderAdmin(root: HTMLElement, elections: Election[]): void {

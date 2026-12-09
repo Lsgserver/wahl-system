@@ -3,8 +3,12 @@ import path from "path";
 import crypto from "crypto";
 import { Database, User, Role } from "./types";
 
-const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "wahl-data.json");
+function dataDir(): string {
+  return process.env.DATA_DIR || path.join(process.cwd(), "data");
+}
+function dataFile(): string {
+  return path.join(dataDir(), "wahl-data.json");
+}
 
 let db: Database;
 
@@ -43,17 +47,33 @@ export function verifyPassword(user: User, password: string): boolean {
 }
 
 export function load(): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (fs.existsSync(DATA_FILE)) {
-    db = ensureSeed(JSON.parse(fs.readFileSync(DATA_FILE, "utf-8")));
+  fs.mkdirSync(dataDir(), { recursive: true });
+  if (fs.existsSync(dataFile())) {
+    db = ensureSeed(JSON.parse(fs.readFileSync(dataFile(), "utf-8")));
   } else {
     db = ensureSeed({ users: [], elections: [], codes: [], votes: [] });
     persist();
   }
+  seedAdmin();
+}
+
+// Beim allerersten Start wird ein Standard-Admin-Account angelegt,
+// konfigurierbar über ADMIN_USERNAME und ADMIN_PASSWORD.
+export function seedAdmin(): void {
+  if (db.users.length > 0) return;
+  const username = process.env.ADMIN_USERNAME || "admin";
+  const password = process.env.ADMIN_PASSWORD || "wahl-admin";
+  if (!process.env.ADMIN_PASSWORD) {
+    console.warn(
+      `HINWEIS: Standard-Admin angelegt (Benutzer: "${username}", Passwort: "wahl-admin"). ` +
+        "Bitte ADMIN_USERNAME/ADMIN_PASSWORD setzen und Passwort ändern!"
+    );
+  }
+  createUser(username, password, "admin");
 }
 
 export function persist(): void {
-  fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2));
+  fs.writeFileSync(dataFile(), JSON.stringify(db, null, 2));
 }
 
 export function getDb(): Database {
