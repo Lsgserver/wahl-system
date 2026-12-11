@@ -5,7 +5,7 @@ import crypto from "crypto";
 import { load } from "./store";
 import authRoutes from "./routes/auth";
 import electionRoutes from "./routes/elections";
-import codeRoutes from "./routes/codes";
+import ticketRoutes from "./routes/tickets";
 import voteRoutes from "./routes/vote";
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -24,7 +24,7 @@ app.use(
 
 app.use("/api/auth", authRoutes);
 app.use("/api/elections", electionRoutes);
-app.use("/api/codes", codeRoutes);
+app.use("/api/tickets", ticketRoutes);
 app.use("/api/vote", voteRoutes);
 
 app.use(express.static(path.join(__dirname, "..", "public")));

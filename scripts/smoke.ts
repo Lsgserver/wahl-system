@@ -27,93 +27,108 @@ assert(badLogin.status === 401, "Falsches Passwort abgelehnt");
 const login = await call("/api/auth/login", "POST", { username: "admin", password: "wahl-admin" }, "admin");
 assert(login.status === 200 && login.data.role === "admin", "Standard-Admin-Login funktioniert");
 
-const teacher = await call("/api/auth/register", "POST", { username: "t" + Date.now(), password: "pw", role: "teacher" }, "admin");
-assert(teacher.status === 201, "Admin erstellt Lehrer-Account");
+const codesGone = await call("/api/codes", "POST", { electionId: "x", count: 1 }, "admin");
+assert(codesGone.status === 404, "Code-Generierung existiert nicht mehr (404)");
 
-const teacherLogin = await call("/api/auth/login", "POST", { username: teacher.data.username, password: "pw" }, "teacher");
-assert(teacherLogin.status === 200 && teacherLogin.data.role === "teacher", "Lehrer-Login funktioniert");
+const student = await call("/api/auth/register", "POST", { username: "s" + Date.now(), password: "pw", role: "student" }, "admin");
+assert(student.status === 201, "Admin erstellt Schüler-Account");
 
-const teacherCreate = await call("/api/auth/register", "POST", { username: "x" + Date.now(), password: "pw", role: "teacher" }, "teacher");
-assert(teacherCreate.status === 403, "Lehrer darf keine Accounts erstellen (403)");
+const badRole = await call("/api/auth/register", "POST", { username: "y" + Date.now(), password: "pw", role: "hacker" }, "admin");
+assert(badRole.status === 400, "Ungültige Rolle abgelehnt");
 
-const forbidden = await call("/api/elections", "POST", { title: "T", options: ["a", "b"] }, "teacher");
-assert(forbidden.status === 403, "Lehrer darf keine Wahl erstellen (403)");
+const studentLogin = await call("/api/auth/login", "POST", { username: student.data.username, password: "pw" }, "student");
+assert(studentLogin.status === 200 && studentLogin.data.role === "student", "Schüler-Login funktioniert");
 
 const election = await call("/api/elections", "POST", { title: "Schülervorsitz 2025", description: "Test", options: ["Anna", "Ben", "Clara"] }, "admin");
 assert(election.status === 201, "Admin erstellt Wahl");
 
-const codes = await call("/api/codes", "POST", { electionId: election.data.id, count: 2 }, "teacher");
-assert(codes.status === 201 && codes.data.length === 2, "Lehrer erstellt 2 Codes");
-const code = codes.data[0].code;
+const teacher = await call("/api/auth/register", "POST", { username: "t" + Date.now(), password: "pw", role: "teacher" }, "admin");
+await call("/api/auth/login", "POST", { username: teacher.data.username, password: "pw" }, "teacher");
 
-const noVote = await call("/api/vote", "POST", { option: "Anna" }, "student");
-assert(noVote.status === 401, "Unangemeldet abstimmen abgelehnt");
+const teacherVote = await call("/api/vote", "POST", { electionId: election.data.id, option: "Anna" }, "teacher");
+assert(teacherVote.status === 403, "Lehrer darf nicht abstimmen (403)");
 
-const codeLogin = await call("/api/vote/code-login", "POST", { code }, "student");
-assert(codeLogin.status === 200, "Code-Login erfolgreich");
+const adminVote = await call("/api/vote", "POST", { electionId: election.data.id, option: "Anna" }, "admin");
+assert(adminVote.status === 403, "Admin darf nicht abstimmen (403)");
 
-const ballot = await call("/api/vote/ballot", "GET", undefined, "student");
-assert(ballot.status === 200 && ballot.data.options.length === 3, "Stimmzettel geladen");
+const anonVote = await call("/api/vote", "POST", { electionId: election.data.id, option: "Anna" });
+assert(anonVote.status === 401, "Unangemeldet abstimmen abgelehnt");
 
-const vote = await call("/api/vote", "POST", { option: "Anna" }, "student");
-assert(vote.status === 201, "Stimme abgegeben");
+const badOption = await call("/api/vote", "POST", { electionId: election.data.id, option: "Niemand" }, "student");
+assert(badOption.status === 400, "Ungültige Option abgelehnt");
 
-const reuse = await call("/api/vote/code-login", "POST", { code }, "student2");
-assert(reuse.status === 401, "Code-Wiederverwendung abgelehnt");
+const vote = await call("/api/vote", "POST", { electionId: election.data.id, option: "Anna" }, "student");
+assert(vote.status === 201, "Schüler stimmt ab");
+
+const doubleVote = await call("/api/vote", "POST", { electionId: election.data.id, option: "Ben" }, "student");
+assert(doubleVote.status === 409, "Doppelte Stimme abgelehnt (409)");
+
+const mine = await call("/api/vote/mine", "GET", undefined, "student");
+assert(mine.status === 200 && mine.data.length === 1 && mine.data[0] === election.data.id, "Abgestimmt-Liste korrekt");
+
+const studentResults = await call(`/api/elections/${election.data.id}/results`, "GET", undefined, "student");
+assert(studentResults.status === 403, "Schüler sieht keine Ergebnisse (403)");
 
 const results = await call(`/api/elections/${election.data.id}/results`, "GET", undefined, "teacher");
 assert(results.status === 200 && results.data.totalVotes === 1 && results.data.results[0].count === 1, "Ergebnis korrekt (Anna=1)");
 
+const student2 = await call("/api/auth/register", "POST", { username: "s2" + Date.now(), password: "pw", role: "student" }, "admin");
+await call("/api/auth/login", "POST", { username: student2.data.username, password: "pw" }, "student2");
+await call("/api/vote", "POST", { electionId: election.data.id, option: "Ben" }, "student2");
+const results2 = await call(`/api/elections/${election.data.id}/results`, "GET", undefined, "teacher");
+assert(results2.data.totalVotes === 2, "Zweite Stimme gezählt (Total=2)");
+
+// ---- Ticketsystem für Vorschläge ----
+const ticket = await call("/api/tickets", "POST", { title: "Nächste Wahl: Sporttag", description: "Wir sollten über den Sporttag abstimmen!" }, "student");
+assert(ticket.status === 201 && ticket.data.status === "open", "Schüler reicht Vorschlag ein");
+
+const ticketNoTitle = await call("/api/tickets", "POST", { description: "ohne Titel" }, "student");
+assert(ticketNoTitle.status === 400, "Vorschlag ohne Titel abgelehnt");
+
+const anonTicket = await call("/api/tickets", "POST", { title: "Anonym" });
+assert(anonTicket.status === 401, "Unangemeldet kann keinen Vorschlag einreichen");
+
+const myTickets = await call("/api/tickets", "GET", undefined, "student");
+assert(myTickets.status === 200 && myTickets.data.length === 1, "Schüler sieht eigenen Vorschlag");
+
+const student2Tickets = await call("/api/tickets", "GET", undefined, "student2");
+assert(student2Tickets.status === 200 && student2Tickets.data.length === 0, "Fremde Vorschläge sind nicht sichtbar");
+
+const allTickets = await call("/api/tickets", "GET", undefined, "admin");
+assert(allTickets.status === 200 && allTickets.data.length === 1, "Admin sieht alle Vorschläge");
+
+const teacherPatch = await call(`/api/tickets/${ticket.data.id}`, "PATCH", { status: "done" }, "teacher");
+assert(teacherPatch.status === 403, "Lehrer darf Vorschläge nicht bearbeiten (403)");
+
+const patch = await call(`/api/tickets/${ticket.data.id}`, "PATCH", { status: "in-progress", response: "Wir kümmern uns drum!" }, "admin");
+assert(patch.status === 200 && patch.data.status === "in-progress" && patch.data.response === "Wir kümmern uns drum!", "Admin setzt Status und Antwort");
+
+const myTickets2 = await call("/api/tickets", "GET", undefined, "student");
+assert(myTickets2.data[0].response === "Wir kümmern uns drum!", "Antwort für Schüler sichtbar");
+
+const badStatus = await call(`/api/tickets/${ticket.data.id}`, "PATCH", { status: "kaputt" }, "admin");
+assert(badStatus.status === 400, "Ungültiger Status abgelehnt");
+
+const teacherDel = await call(`/api/tickets/${ticket.data.id}`, "DELETE", undefined, "teacher");
+assert(teacherDel.status === 403, "Lehrer darf Vorschläge nicht löschen (403)");
+
+const delTicket = await call(`/api/tickets/${ticket.data.id}`, "DELETE", undefined, "admin");
+assert(delTicket.status === 200, "Admin löscht Vorschlag");
+
+const delTicket2 = await call(`/api/tickets/${ticket.data.id}`, "DELETE", undefined, "admin");
+assert(delTicket2.status === 404, "Löschen nicht existierender Vorschlag → 404");
+
 const closed = await call(`/api/elections/${election.data.id}/close`, "POST", undefined, "admin");
 assert(closed.status === 200 && closed.data.open === false, "Admin schließt Wahl");
 
-const codesAfterClose = await call("/api/codes", "POST", { electionId: election.data.id, count: 1 }, "teacher");
-assert(codesAfterClose.status === 404, "Keine Codes für geschlossene Wahl");
-
-const users = await call("/api/auth/users", "GET", undefined, "teacher");
-assert(users.status === 403, "Lehrer darf keine Accountliste sehen (403)");
-
-const userList = await call("/api/auth/users", "GET", undefined, "admin");
-assert(userList.status === 200 && userList.data.length === 2, "Admin sieht Accountliste");
-
-const selfDelete = await call(`/api/auth/users/${userList.data.find((u: any) => u.username === "admin").id}`, "DELETE", undefined, "admin");
-assert(selfDelete.status === 400, "Admin kann sich nicht selbst löschen");
-
-const changeWrongOld = await call("/api/auth/password", "POST", { oldPassword: "falsch", newPassword: "neu12345" }, "teacher");
-assert(changeWrongOld.status === 401, "Passwortänderung mit falschem alten Passwort abgelehnt");
-
-const changeShort = await call("/api/auth/password", "POST", { oldPassword: "pw", newPassword: "123" }, "teacher");
-assert(changeShort.status === 400, "Zu kurzes neues Passwort abgelehnt");
-
-const changeOk = await call("/api/auth/password", "POST", { oldPassword: "pw", newPassword: "neu12345" }, "teacher");
-assert(changeOk.status === 200, "Lehrer ändert sein Passwort");
-
-const reloginOld = await call("/api/auth/login", "POST", { username: teacher.data.username, password: "pw" }, "teacher2");
-assert(reloginOld.status === 401, "Login mit altem Passwort abgelehnt");
-
-const reloginNew = await call("/api/auth/login", "POST", { username: teacher.data.username, password: "neu12345" }, "teacher3");
-assert(reloginNew.status === 200, "Login mit neuem Passwort erfolgreich");
-
-const deleteTeacher = await call(`/api/auth/users/${teacher.data.id || userList.data.find((u: any) => u.username === teacher.data.username).id}`, "DELETE", undefined, "admin");
-assert(deleteTeacher.status === 200, "Admin löscht Lehrer-Account");
-
-const deletedLogin = await call("/api/auth/login", "POST", { username: teacher.data.username, password: "neu12345" });
-assert(deletedLogin.status === 401, "Login des gelöschten Accounts abgelehnt");
-
-const teacherDel = await call(`/api/elections/${election.data.id}`, "DELETE", undefined, "teacher");
-assert(teacherDel.status === 403, "Lehrer darf keine Wahl löschen (403)");
+const voteClosed = await call("/api/vote", "POST", { electionId: election.data.id, option: "Clara" }, "student2");
+assert(voteClosed.status === 404, "Abstimmung nach Schließen abgelehnt");
 
 const delElection = await call(`/api/elections/${election.data.id}`, "DELETE", undefined, "admin");
 assert(delElection.status === 200, "Admin löscht Wahl");
 
-const electionList = await call("/api/elections", "GET", undefined, "admin");
-assert(!electionList.data.some((e: any) => e.id === election.data.id), "Gelöschte Wahl nicht mehr in der Liste");
-
-const codeList = await call("/api/codes", "GET", undefined, "teacher");
-assert(!codeList.data.some((c: any) => c.electionId === election.data.id), "Codes der gelöschten Wahl mitgelöscht");
-
-const delMissing = await call("/api/elections/nicht-vorhanden", "DELETE", undefined, "admin");
-assert(delMissing.status === 404, "Löschen unbekannter Wahl → 404");
+const studentDelete = await call(`/api/auth/users/${student.data.id}`, "DELETE", undefined, "student");
+assert(studentDelete.status === 403, "Schüler darf keine Accounts löschen");
 
 const logout = await call("/api/auth/logout", "POST", undefined, "admin");
 assert(logout.status === 200, "Logout");

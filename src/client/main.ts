@@ -1,6 +1,4 @@
-import { downloadPdf } from "./pdf";
-
-type Me = { type: "user"; role: "admin" | "teacher" } | { type: "code" } | null;
+type Me = { type: "user"; role: "admin" | "teacher" | "student" } | null;
 
 interface Election {
   id: string;
@@ -12,14 +10,36 @@ interface Election {
   open: boolean;
 }
 
-interface VoteCode {
+interface Ticket {
   id: string;
-  code: string;
-  electionId: string;
+  title: string;
+  description: string;
+  status: "open" | "in-progress" | "done" | "rejected";
+  response: string;
   createdBy: string;
+  createdByName: string;
   createdAt: string;
-  used: boolean;
 }
+
+interface User {
+  id: string;
+  username: string;
+  role: "admin" | "teacher" | "student";
+  createdAt: string;
+}
+
+const ROLE_LABEL: Record<string, string> = {
+  admin: "Admin",
+  teacher: "Lehrer",
+  student: "Schüler",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  open: "Offen",
+  "in-progress": "In Bearbeitung",
+  done: "Erledigt",
+  rejected: "Abgelehnt",
+};
 
 const app = document.getElementById("app")!;
 const userInfo = document.getElementById("user-info")!;
@@ -63,108 +83,98 @@ async function render(): Promise<void> {
   const m = await me();
   userInfo.innerHTML = "";
   if (!m) {
-    userInfo.innerHTML = `<button class="secondary" onclick="window.__login()">Anmelden</button>`;
-    app.innerHTML = "";
-    renderPublicChoice();
-    return;
-  }
-  if (m.type === "code") {
-    userInfo.innerHTML = `<button class="secondary" onclick="window.__logout()">Stimme abgeben & abmelden</button>`;
-    renderBallot();
-    return;
-  }
-  userInfo.innerHTML = `
-    <span>Angemeldet: <strong>${m.role === "admin" ? "Admin" : "Lehrer"}</strong></span>
-    <button class="secondary" onclick="window.__logout()">Abmelden</button>
-  `;
-  renderDashboard(m.role);
-}
-
-function renderPublicChoice(): void {
-  app.innerHTML = `
-    <section id="login-section">
-      <h2>Anmelden</h2>
-      <div id="login-form">
-        <label>Benutzername</label><input id="li-user" />
-        <label>Passwort</label><input id="li-pass" type="password" />
-        <button id="li-btn">Anmelden</button>
-      </div>
-    </section>
-    <section>
-      <h2>Mit Wahl-Code abstimmen</h2>
-      <p>Du hast von deinem Lehrer einen Code erhalten? Gib ihn hier ein:</p>
-      <label>Wahl-Code</label><input id="code-input" placeholder="z. B. AB12CD34" />
-      <button id="code-btn">Zur Wahl</button>
-    </section>
-  `;
-  const s = document.getElementById("login-section")!;
-  document.getElementById("li-btn")!.onclick = async () => {
-    try {
-      await api("/auth/login", "POST", {
-        username: (document.getElementById("li-user") as HTMLInputElement).value,
-        password: (document.getElementById("li-pass") as HTMLInputElement).value,
-      });
-      render();
-    } catch (e) {
-      show(s, (e as Error).message, "error");
-    }
-  };
-  document.getElementById("code-btn")!.onclick = async () => {
-    try {
-      await api("/vote/code-login", "POST", {
-        code: (document.getElementById("code-input") as HTMLInputElement).value,
-      });
-      render();
-    } catch (e) {
-      show(s, (e as Error).message, "error");
-    }
-  };
-}
-
-async function renderBallot(): Promise<void> {
-  try {
-    const b = await api<{ title: string; description: string; options: string[] }>("/vote/ballot", "GET");
     app.innerHTML = `
-      <section>
-        <h2>${esc(b.title)}</h2>
-        <p>${esc(b.description)}</p>
-        ${b.options
-          .map(
-            (o, i) =>
-              `<label style="display:flex;gap:0.5rem;font-weight:normal;margin:0.4rem 0"><input type="radio" name="opt" value="${esc(o)}" ${i === 0 ? "checked" : ""}/> ${esc(o)}</label>`
-          )
-          .join("")}
-        <button id="vote-btn">Abstimmen</button>
+      <section id="login-section">
+        <h2>Anmelden</h2>
+        <div id="login-form">
+          <label>Benutzername</label><input id="li-user" />
+          <label>Passwort</label><input id="li-pass" type="password" />
+          <button id="li-btn">Anmelden</button>
+        </div>
+        <p>Accounts werden vom Admin erstellt. Wende dich an deine Lehrkraft.</p>
       </section>
     `;
-    document.getElementById("vote-btn")!.onclick = async () => {
-      const option = (document.querySelector('input[name="opt"]:checked') as HTMLInputElement).value;
+    const s = document.getElementById("login-section")!;
+    document.getElementById("li-btn")!.onclick = async () => {
       try {
-        await api("/vote", "POST", { option });
-        app.innerHTML = `<section><h2>Danke für deine Stimme!</h2><p>Dein Code wurde entwertet.</p></section>`;
-        userInfo.innerHTML = "";
-        setTimeout(render, 1500);
+        await api("/auth/login", "POST", {
+          username: (document.getElementById("li-user") as HTMLInputElement).value,
+          password: (document.getElementById("li-pass") as HTMLInputElement).value,
+        });
+        render();
       } catch (e) {
-        show(app, (e as Error).message, "error");
+        show(s, (e as Error).message, "error");
       }
     };
-  } catch (e) {
-    app.innerHTML = `<section><h2>Wahl nicht verfügbar</h2><p class="error">${esc((e as Error).message)}</p></section>`;
+    return;
   }
-}
-
-async function renderDashboard(role: "admin" | "teacher"): Promise<void> {
-  const elections = await api<Election[]>("/elections", "GET");
+  const role = m.role!;
+  userInfo.innerHTML = `
+    <span>Angemeldet: <strong>${ROLE_LABEL[role]}</strong></span>
+    <button class="secondary" onclick="window.__logout()">Abmelden</button>
+  `;
   app.innerHTML = "";
-  renderElectionList(app, elections, role);
+  const elections = await api<Election[]>("/elections", "GET");
+  renderVoting(app, elections, role);
   if (role === "admin") {
     renderCreateAccount(app);
     renderAdmin(app, elections);
-  } else {
-    renderTeacher(app, elections);
   }
+  if (role !== "student") {
+    renderElectionList(app, elections, role);
+    renderResults(app, elections);
+  }
+  renderTickets(app, role);
   renderPasswordChange(app);
-  renderResults(app, elections);
+}
+
+function renderVoting(root: HTMLElement, elections: Election[], role: string): void {
+  const sec = document.createElement("section");
+  sec.innerHTML = `<h2>Abstimmen</h2>`;
+  if (role !== "student") {
+    sec.innerHTML += `<p>Nur Schülerkonten können abstimmen.</p>`;
+    root.appendChild(sec);
+    return;
+  }
+  const open = elections.filter((e) => e.open);
+  if (open.length === 0) {
+    sec.innerHTML += `<p>Derzeit gibt es keine offenen Wahlen.</p>`;
+  }
+  root.appendChild(sec);
+  api<string[]>("/vote/mine", "GET")
+    .then((votedIds) => {
+      open.forEach((election) => {
+        const voted = votedIds.includes(election.id);
+        const card = document.createElement("div");
+        card.innerHTML = `
+          <h3>${esc(election.title)}</h3>
+          <p>${esc(election.description)}</p>
+          ${
+            voted
+              ? `<p class="ok">✓ Du hast bereits abgestimmt.</p>`
+              : election.options
+                  .map(
+                    (o, i) =>
+                      `<label style="display:flex;gap:0.5rem;font-weight:normal;margin:0.4rem 0"><input type="radio" name="opt-${esc(election.id)}" value="${esc(o)}" ${i === 0 ? "checked" : ""}/> ${esc(o)}</label>`
+                  )
+                  .join("") + `<button data-el="${election.id}">Stimme abgeben</button>`
+          }
+        `;
+        sec.appendChild(card);
+        const btn = card.querySelector("button");
+        btn?.addEventListener("click", async () => {
+          const option = (card.querySelector(`input[name="opt-${CSS.escape(election.id)}"]:checked`) as HTMLInputElement).value;
+          try {
+            await api("/vote", "POST", { electionId: election.id, option });
+            show(sec, "Stimme wurde gezählt", "ok");
+            render();
+          } catch (e) {
+            show(sec, (e as Error).message, "error");
+          }
+        });
+      });
+    })
+    .catch((e) => show(sec, (e as Error).message, "error"));
 }
 
 function renderElectionList(root: HTMLElement, elections: Election[], role: "admin" | "teacher"): void {
@@ -182,14 +192,12 @@ function renderElectionList(root: HTMLElement, elections: Election[], role: "adm
             <td class="actions">
               ${role === "admin" ? `<button class="secondary el-close" ${e.open ? "" : "style=\"display:none\""}>Schließen</button>` : ""}
               ${role === "admin" ? `<button class="secondary el-del">Löschen</button>` : ""}
-              ${role === "teacher" ? `<button class="secondary el-pdf">Codes als PDF</button>` : ""}
             </td></tr>`
         )
         .join("")}
     </table>`}
   `;
   root.appendChild(sec);
-
   sec.querySelectorAll<HTMLTableRowElement>("tr[data-id]").forEach((row) => {
     const id = row.dataset.id!;
     const title = row.dataset.title!;
@@ -202,26 +210,10 @@ function renderElectionList(root: HTMLElement, elections: Election[], role: "adm
       }
     });
     row.querySelector(".el-del")?.addEventListener("click", async () => {
-      if (!confirm(`Wahl "${title}" wirklich löschen? Alle zugehörigen Codes und Stimmen werden mitgelöscht.`)) return;
+      if (!confirm(`Wahl "${title}" wirklich löschen? Alle zugehörigen Stimmen werden mitgelöscht.`)) return;
       try {
         await api(`/elections/${id}`, "DELETE");
         render();
-      } catch (e) {
-        show(sec, (e as Error).message, "error");
-      }
-    });
-    row.querySelector(".el-pdf")?.addEventListener("click", async () => {
-      try {
-        const all = await api<VoteCode[]>("/codes", "GET");
-        const codes = all.filter((c) => c.electionId === id).map((c) => c.code);
-        if (codes.length === 0) {
-          show(sec, "Für diese Wahl existieren keine Codes", "error");
-          return;
-        }
-        downloadPdf(`wahl-codes-${title.replace(/[^a-zA-Z0-9-]/g, "-")}`, `Wahl-Codes: ${title}`, [
-          "Jeder Code gilt für genau eine Stimme.",
-          ...codes.map((c, i) => `${i + 1}. ${c}`),
-        ]);
       } catch (e) {
         show(sec, (e as Error).message, "error");
       }
@@ -238,8 +230,9 @@ function renderCreateAccount(root: HTMLElement): void {
     <label>Passwort</label><input id="ac-pass" type="password" />
     <label>Rolle</label>
     <select id="ac-role">
-      <option value="teacher">Lehrer (erstellt Wahl-Codes)</option>
-      <option value="admin">Admin (erstellt Wahlen)</option>
+      <option value="student">Schüler (stimmt bei Wahlen ab)</option>
+      <option value="teacher">Lehrer (sieht Wahlen und Ergebnisse)</option>
+      <option value="admin">Admin (verwaltet Wahlen und Accounts)</option>
     </select>
     <button id="ac-btn">Account erstellen</button>
     <h3>Bestehende Accounts</h3>
@@ -267,13 +260,13 @@ function renderCreateAccount(root: HTMLElement): void {
 async function renderUserList(sec: HTMLElement): Promise<void> {
   const table = sec.querySelector<HTMLTableElement>("#ac-list")!;
   try {
-    const users = await api<{ id: string; username: string; role: string }[]>("/auth/users", "GET");
+    const users = await api<User[]>("/auth/users", "GET");
     table.innerHTML = `
       <tr><th>Benutzername</th><th>Rolle</th><th></th></tr>
       ${users
         .map(
           (u) =>
-            `<tr><td>${esc(u.username)}</td><td>${u.role === "admin" ? "Admin" : "Lehrer"}</td>` +
+            `<tr><td>${esc(u.username)}</td><td>${ROLE_LABEL[u.role] || u.role}</td>` +
             `<td><button class="secondary ac-del" data-id="${u.id}" data-name="${esc(u.username)}">Löschen</button></td></tr>`
         )
         .join("")}`;
@@ -291,38 +284,6 @@ async function renderUserList(sec: HTMLElement): Promise<void> {
   } catch (e) {
     table.innerHTML = `<tr><td class="error">${esc((e as Error).message)}</td></tr>`;
   }
-}
-
-function renderPasswordChange(root: HTMLElement): void {
-  const sec = document.createElement("section");
-  sec.innerHTML = `
-    <h2>Passwort ändern</h2>
-    <label>Aktuelles Passwort</label><input id="pw-old" type="password" />
-    <label>Neues Passwort (mindestens 6 Zeichen)</label><input id="pw-new" type="password" />
-    <label>Neues Passwort wiederholen</label><input id="pw-new2" type="password" />
-    <button id="pw-btn">Passwort ändern</button>
-  `;
-  root.appendChild(sec);
-  sec.querySelector("#pw-btn")!.addEventListener("click", async () => {
-    const newPw = (sec.querySelector("#pw-new") as HTMLInputElement).value;
-    const newPw2 = (sec.querySelector("#pw-new2") as HTMLInputElement).value;
-    if (newPw !== newPw2) {
-      show(sec, "Die neuen Passwörter stimmen nicht überein", "error");
-      return;
-    }
-    try {
-      await api("/auth/password", "POST", {
-        oldPassword: (sec.querySelector("#pw-old") as HTMLInputElement).value,
-        newPassword: newPw,
-      });
-      show(sec, "Passwort geändert", "ok");
-      (sec.querySelector("#pw-old") as HTMLInputElement).value = "";
-      (sec.querySelector("#pw-new") as HTMLInputElement).value = "";
-      (sec.querySelector("#pw-new2") as HTMLInputElement).value = "";
-    } catch (e) {
-      show(sec, (e as Error).message, "error");
-    }
-  });
 }
 
 function renderAdmin(root: HTMLElement, elections: Election[]): void {
@@ -363,44 +324,6 @@ function renderAdmin(root: HTMLElement, elections: Election[]): void {
   });
 }
 
-function renderTeacher(root: HTMLElement, elections: Election[]): void {
-  const open = elections.filter((e) => e.open);
-  const sec = document.createElement("section");
-  sec.innerHTML = `
-    <h2>Wahl-Codes erstellen</h2>
-    ${open.length === 0 ? "<p>Derzeit gibt es keine offenen Wahlen. Warte auf den Admin.</p>" : ""}
-    <label>Wahl</label>
-    <select id="code-el">
-      ${open.map((e) => `<option value="${e.id}">${esc(e.title)}</option>`).join("")}
-    </select>
-    <label>Anzahl Codes</label><input id="code-count" type="number" value="30" min="1" max="200" />
-    <button id="create-codes">Codes generieren</button>
-    <div class="code-list" id="code-list"></div>
-  `;
-  root.appendChild(sec);
-  sec.querySelector("#create-codes")!.addEventListener("click", async () => {
-    try {
-      const codes = await api<VoteCode[]>("/codes", "POST", {
-        electionId: (sec.querySelector("#code-el") as HTMLSelectElement).value,
-        count: Number((sec.querySelector("#code-count") as HTMLInputElement).value),
-      });
-      const list = sec.querySelector("#code-list")!;
-      const elTitle = (sec.querySelector("#code-el") as HTMLSelectElement).selectedOptions[0]?.textContent || "Wahl";
-      list.innerHTML = `<p class="ok">${codes.length} Codes erstellt. Bitte an die Schüler verteilen:</p>` +
-        codes.map((c) => `<code>${esc(c.code)}</code>`).join(" ") +
-        `<br><button id="pdf-btn">Codes als PDF herunterladen</button>`;
-      list.querySelector("#pdf-btn")!.addEventListener("click", () => {
-        downloadPdf(`wahl-codes-${elTitle.replace(/[^a-zA-Z0-9-]/g, "-")}`, `Wahl-Codes: ${elTitle}`, [
-          "Jeder Code gilt für genau eine Stimme.",
-          ...codes.map((c, i) => `${i + 1}. ${c.code}`),
-        ]);
-      });
-    } catch (e) {
-      show(sec, (e as Error).message, "error");
-    }
-  });
-}
-
 function renderResults(root: HTMLElement, elections: Election[]): void {
   const sec = document.createElement("section");
   sec.innerHTML = `<h2>Ergebnisse</h2>
@@ -434,16 +357,126 @@ function renderResults(root: HTMLElement, elections: Election[]): void {
   );
 }
 
+function renderTickets(root: HTMLElement, role: string): void {
+  const sec = document.createElement("section");
+  sec.innerHTML = `
+    <h2>Vorschläge</h2>
+    <p>Hier kannst du Ideen und Vorschläge einreichen (z. B. Themen für die nächste Wahl).</p>
+    <label>Titel</label><input id="tk-title" placeholder="z. B. Vorschlag für die nächste Wahl" />
+    <label>Beschreibung</label><textarea id="tk-desc" rows="2"></textarea>
+    <button id="tk-btn">Vorschlag einreichen</button>
+    <h3>${role === "admin" ? "Alle Vorschläge" : "Meine Vorschläge"}</h3>
+    <div id="tk-list"></div>
+  `;
+  root.appendChild(sec);
+  sec.querySelector("#tk-btn")!.addEventListener("click", async () => {
+    try {
+      await api("/tickets", "POST", {
+        title: (sec.querySelector("#tk-title") as HTMLInputElement).value,
+        description: (sec.querySelector("#tk-desc") as HTMLTextAreaElement).value,
+      });
+      show(sec, "Vorschlag eingereicht", "ok");
+      (sec.querySelector("#tk-title") as HTMLInputElement).value = "";
+      (sec.querySelector("#tk-desc") as HTMLTextAreaElement).value = "";
+      renderTicketList(sec, role);
+    } catch (e) {
+      show(sec, (e as Error).message, "error");
+    }
+  });
+  renderTicketList(sec, role);
+}
+
+async function renderTicketList(sec: HTMLElement, role: string): Promise<void> {
+  const list = sec.querySelector("#tk-list")!;
+  try {
+    const tickets = await api<Ticket[]>("/tickets", "GET");
+    if (tickets.length === 0) {
+      list.innerHTML = "<p>Noch keine Vorschläge.</p>";
+      return;
+    }
+    tickets.forEach((t) => {
+      const card = document.createElement("div");
+      card.className = "ticket";
+      card.innerHTML = `
+        <h4>${esc(t.title)} <small>(${STATUS_LABEL[t.status] || t.status})</small></h4>
+        <p>${esc(t.description)}</p>
+        <p><small>Von ${esc(t.createdByName)} am ${new Date(t.createdAt).toLocaleDateString("de-DE")}</small></p>
+        ${role === "admin" ? `
+          <select class="tk-status">
+            ${Object.entries(STATUS_LABEL)
+              .map(([v, l]) => `<option value="${v}" ${t.status === v ? "selected" : ""}>${l}</option>`)
+              .join("")}
+          </select>
+          <button class="secondary tk-save">Speichern</button>
+          <button class="secondary tk-del">Löschen</button>` : ""}
+        ${t.response ? `<p class="ok">Antwort: ${esc(t.response)}</p>` : ""}
+        ${role === "admin" ? `<textarea class="tk-response" rows="1" placeholder="Antwort an den Ersteller">${esc(t.response)}</textarea>` : ""}
+      `;
+      list.appendChild(card);
+      card.querySelector(".tk-save")?.addEventListener("click", async () => {
+        try {
+          await api(`/tickets/${t.id}`, "PATCH", {
+            status: (card.querySelector(".tk-status") as HTMLSelectElement).value,
+            response: (card.querySelector(".tk-response") as HTMLTextAreaElement).value,
+          });
+          renderTicketList(sec, role);
+        } catch (e) {
+          show(sec, (e as Error).message, "error");
+        }
+      });
+      card.querySelector(".tk-del")?.addEventListener("click", async () => {
+        if (!confirm(`Vorschlag "${t.title}" wirklich löschen?`)) return;
+        try {
+          await api(`/tickets/${t.id}`, "DELETE");
+          renderTicketList(sec, role);
+        } catch (e) {
+          show(sec, (e as Error).message, "error");
+        }
+      });
+    });
+  } catch (e) {
+    list.innerHTML = `<p class="error">${esc((e as Error).message)}</p>`;
+  }
+}
+
+function renderPasswordChange(root: HTMLElement): void {
+  const sec = document.createElement("section");
+  sec.innerHTML = `
+    <h2>Passwort ändern</h2>
+    <label>Aktuelles Passwort</label><input id="pw-old" type="password" />
+    <label>Neues Passwort (mindestens 6 Zeichen)</label><input id="pw-new" type="password" />
+    <label>Neues Passwort wiederholen</label><input id="pw-new2" type="password" />
+    <button id="pw-btn">Passwort ändern</button>
+  `;
+  root.appendChild(sec);
+  sec.querySelector("#pw-btn")!.addEventListener("click", async () => {
+    const newPw = (sec.querySelector("#pw-new") as HTMLInputElement).value;
+    const newPw2 = (sec.querySelector("#pw-new2") as HTMLInputElement).value;
+    if (newPw !== newPw2) {
+      show(sec, "Die neuen Passwörter stimmen nicht überein", "error");
+      return;
+    }
+    try {
+      await api("/auth/password", "POST", {
+        oldPassword: (sec.querySelector("#pw-old") as HTMLInputElement).value,
+        newPassword: newPw,
+      });
+      show(sec, "Passwort geändert", "ok");
+      (sec.querySelector("#pw-old") as HTMLInputElement).value = "";
+      (sec.querySelector("#pw-new") as HTMLInputElement).value = "";
+      (sec.querySelector("#pw-new2") as HTMLInputElement).value = "";
+    } catch (e) {
+      show(sec, (e as Error).message, "error");
+    }
+  });
+}
+
 declare global {
   interface Window {
-    __login: () => void;
     __logout: () => void;
   }
 }
 
-window.__login = () => {
-  app.scrollIntoView({ behavior: "smooth" });
-};
 window.__logout = async () => {
   await api("/auth/logout", "POST");
   render();

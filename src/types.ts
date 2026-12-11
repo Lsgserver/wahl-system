@@ -1,4 +1,4 @@
-export type Role = "admin" | "teacher";
+export type Role = "admin" | "teacher" | "student";
 
 export interface User {
   id: string;
@@ -19,19 +19,23 @@ export interface Election {
   open: boolean;
 }
 
-export interface VoteCode {
+export type VoteStatus = "open" | "in-progress" | "done" | "rejected";
+
+export interface Ticket {
   id: string;
-  code: string;
-  electionId: string;
+  title: string;
+  description: string;
+  status: VoteStatus;
+  response: string;
   createdBy: string;
+  createdByName: string;
   createdAt: string;
-  used: boolean;
 }
 
 export interface Vote {
   id: string;
   electionId: string;
-  codeId: string;
+  userId: string;
   option: string;
   createdAt: string;
 }
@@ -39,12 +43,6 @@ export interface Vote {
 export interface Database {
   users: User[];
   elections: Election[];
-  codes: VoteCode[];
+  tickets: Ticket[];
   votes: Vote[];
-}
-
-export interface SessionData {
-  userId?: string;
-  codeId?: string;
-  role?: Role;
 }

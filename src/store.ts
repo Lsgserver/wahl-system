@@ -15,7 +15,7 @@ let db: Database;
 function ensureSeed(db: Database): Database {
   if (!Array.isArray(db.users)) db.users = [];
   if (!Array.isArray(db.elections)) db.elections = [];
-  if (!Array.isArray(db.codes)) db.codes = [];
+  if (!Array.isArray(db.tickets)) db.tickets = [];
   if (!Array.isArray(db.votes)) db.votes = [];
   return db;
 }
@@ -66,7 +66,7 @@ export function load(): void {
   if (fs.existsSync(dataFile())) {
     db = ensureSeed(JSON.parse(fs.readFileSync(dataFile(), "utf-8")));
   } else {
-    db = ensureSeed({ users: [], elections: [], codes: [], votes: [] });
+    db = ensureSeed({ users: [], elections: [], tickets: [], votes: [] });
     persist();
   }
   seedAdmin();
@@ -97,13 +97,4 @@ export function getDb(): Database {
 
 export function findUserByUsername(username: string): User | undefined {
   return db.users.find((u) => u.username === username);
-}
-
-export function generateCode(): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "";
-  for (let i = 0; i < 8; i++) {
-    code += alphabet[crypto.randomInt(alphabet.length)];
-  }
-  return code;
 }

@@ -16,8 +16,8 @@ router.post("/register", (req: Request, res: Response) => {
     res.status(400).json({ error: "username, password und role sind erforderlich" });
     return;
   }
-  if (role !== "admin" && role !== "teacher") {
-    res.status(400).json({ error: "role muss 'admin' oder 'teacher' sein" });
+  if (role !== "admin" && role !== "teacher" && role !== "student") {
+    res.status(400).json({ error: "role muss 'admin', 'teacher' oder 'student' sein" });
     return;
   }
   if (findUserByUsername(username)) {
@@ -37,7 +37,6 @@ router.post("/login", (req: Request, res: Response) => {
   }
   (req as SessionRequest).session.userId = user.id;
   (req as SessionRequest).session.role = user.role;
-  (req as SessionRequest).session.codeId = undefined;
   res.json({ username: user.username, role: user.role });
 });
 
@@ -100,8 +99,6 @@ router.get("/me", (req: Request, res: Response) => {
   const sreq = req as SessionRequest;
   if (sreq.session.userId) {
     res.json({ type: "user", role: sreq.session.role });
-  } else if (sreq.session.codeId) {
-    res.json({ type: "code" });
   } else {
     res.status(401).json({ error: "Nicht angemeldet" });
   }

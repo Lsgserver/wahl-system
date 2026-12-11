@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import test from "node:test";
-import { load, createUser, findUserByUsername, verifyPassword, generateCode, getDb } from "./store";
+import { load, createUser, findUserByUsername, verifyPassword, getDb } from "./store";
 
 process.env.DATA_DIR = "/tmp/wahl-test-data";
 
@@ -15,12 +15,11 @@ test("register und login prüfen Passwort korrekt", () => {
   assert.ok(!user!.passwordHash.includes("geheim"), "Passwort wird nicht im Klartext gespeichert");
 });
 
-test("wahl-codes sind 8 Zeichen und einzigartig", () => {
-  const codes = new Set(Array.from({ length: 50 }, () => generateCode()));
-  assert.equal(codes.size, 50, "Codes sind einzigartig");
-  for (const c of codes) {
-    assert.match(c, /^[A-Z2-9]{8}$/);
-  }
+test("schüler-account mit rollen-check anlegen", () => {
+  createUser("schueler1", "s-passwort", "student");
+  const user = findUserByUsername("schueler1");
+  assert.ok(user, "Schüler wurde erstellt");
+  assert.equal(user!.role, "student");
 });
 
 test("beim ersten Start wird ein Standard-Admin angelegt", () => {
@@ -41,6 +40,6 @@ test("datenbank hat validierte collections nach load", () => {
   const db = getDb();
   assert.ok(Array.isArray(db.users));
   assert.ok(Array.isArray(db.elections));
-  assert.ok(Array.isArray(db.codes));
+  assert.ok(Array.isArray(db.tickets));
   assert.ok(Array.isArray(db.votes));
 });

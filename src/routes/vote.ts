@@ -5,73 +5,48 @@ import { SessionRequest } from "../session-types";
 
 const router = Router();
 
-router.post("/code-login", (req: Request, res: Response) => {
+// Liste der Wahl-IDs, bei denen der Schüler bereits abgestimmt hat.
+router.get("/mine", (req: Request, res: Response) => {
   const sreq = req as SessionRequest;
-  const { code } = req.body || {};
-  const voteCode = getDb().codes.find(
-    (c) => c.code === String(code || "").toUpperCase().trim() && !c.used
-  );
-  if (!voteCode) {
-    res.status(401).json({ error: "Ungültiger oder bereits benutzter Code" });
+  if (!sreq.session.userId) {
+    res.status(401).json({ error: "Nicht angemeldet" });
     return;
   }
-  sreq.session.userId = undefined;
-  sreq.session.role = undefined;
-  sreq.session.codeId = voteCode.id;
-  res.json({ electionId: voteCode.electionId });
-});
-
-router.get("/ballot", (req: Request, res: Response) => {
-  const sreq = req as SessionRequest;
-  if (!sreq.session.codeId) {
-    res.status(401).json({ error: "Mit Code anmelden" });
-    return;
-  }
-  const voteCode = getDb().codes.find((c) => c.id === sreq.session.codeId && !c.used);
-  if (!voteCode) {
-    res.status(401).json({ error: "Code ungültig" });
-    return;
-  }
-  const election = getDb().elections.find((e) => e.id === voteCode.electionId && e.open);
-  if (!election) {
-    res.status(404).json({ error: "Wahl nicht (mehr) verfügbar" });
-    return;
-  }
-  res.json({ electionId: election.id, title: election.title, description: election.description, options: election.options });
+  res.json(getDb().votes.filter((v) => v.userId === sreq.session.userId).map((v) => v.electionId));
 });
 
 router.post("/", (req: Request, res: Response) => {
   const sreq = req as SessionRequest;
-  if (!sreq.session.codeId) {
-    res.status(401).json({ error: "Mit Code anmelden" });
+  if (!sreq.session.userId) {
+    res.status(401).json({ error: "Nicht angemeldet" });
     return;
   }
-  const voteCode = getDb().codes.find((c) => c.id === sreq.session.codeId && !c.used);
-  if (!voteCode) {
-    res.status(401).json({ error: "Code ungültig oder benutzt" });
+  if (sreq.session.role !== "student") {
+    res.status(403).json({ error: "Nur Schüler dürfen abstimmen" });
     return;
   }
-  const election = getDb().elections.find((e) => e.id === voteCode.electionId && e.open);
+  const { electionId, option } = req.body || {};
+  const election = getDb().elections.find((e) => e.id === electionId && e.open);
   if (!election) {
-    res.status(404).json({ error: "Wahl geschlossen" });
+    res.status(404).json({ error: "Offene Wahl nicht gefunden" });
     return;
   }
-  const { option } = req.body || {};
   if (!election.options.includes(option)) {
     res.status(400).json({ error: "Ungültige Option" });
+    return;
+  }
+  if (getDb().votes.some((v) => v.electionId === electionId && v.userId === sreq.session.userId)) {
+    res.status(409).json({ error: "Du hast bei dieser Wahl bereits abgestimmt" });
     return;
   }
   getDb().votes.push({
     id: crypto.randomUUID(),
     electionId: election.id,
-    codeId: voteCode.id,
+    userId: sreq.session.userId!,
     option,
     createdAt: new Date().toISOString(),
   });
-  voteCode.used = true;
   persist();
-  sreq.session.codeId = undefined;
-  sreq.session.destroy(() => undefined);
   res.status(201).json({ ok: true });
 });
 

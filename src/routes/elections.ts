@@ -50,6 +50,10 @@ router.get("/:id/results", (req: Request, res: Response) => {
     res.status(401).json({ error: "Nicht angemeldet" });
     return;
   }
+  if (sreq.session.role === "student") {
+    res.status(403).json({ error: "Ergebnisse sind nur für Lehrer und Admins sichtbar" });
+    return;
+  }
   const election = getDb().elections.find((e) => e.id === req.params.id);
   if (!election) {
     res.status(404).json({ error: "Wahl nicht gefunden" });
@@ -76,7 +80,6 @@ router.delete("/:id", (req: Request, res: Response) => {
     return;
   }
   db.elections.splice(idx, 1);
-  db.codes = db.codes.filter((c) => c.electionId !== req.params.id);
   db.votes = db.votes.filter((v) => v.electionId !== req.params.id);
   persist();
   res.json({ ok: true });
